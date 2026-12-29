@@ -1,0 +1,487 @@
+---
+title: "House_p2"
+author: "Mohammad Ghorbanpour"
+date: "2025-01-22"
+output:
+  word_document: default
+  html_document:
+    df_print: paged
+  pdf_document: default
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+**Clear everything**
+
+```{r}
+library(sass)
+cat("\014")  # Clear the console (works in RStudio)
+rm(list = ls())  # Clear all objects from the workspace
+graphics.off()  # Close all graphics devices
+```
+
+**Load necessary libraries and data**
+
+```{r message=FALSE, warning=FALSE}
+library(ggplot2)
+library(dplyr)
+library(tidyr)
+library(writexl)
+library(caret)
+library(lattice)
+library(readxl) 
+library(stringr)
+library(tidyverse)
+test <- read_excel("D:/UT/Projects/Titanic.xlsx",sheet = 1)
+train <-read_excel("D:/UT/Projects/Titanic.xlsx",sheet = 2) 
+```
+
+# Problems
+
+### Problem 1
+
+```{r}
+train_clean <- train %>%
+  filter(!is.na(Sex) & !is.na(Age) & !is.na(Survived)) 
+train_clean <- train_clean %>%
+  mutate(Child = ifelse(Age < 16, "Child", "Adult")) 
+train_clean <- train_clean %>%
+  mutate(Sex_Child = interaction(Sex, Child)) 
+table_gender_age <- table(train_clean$Sex_Child, train_clean$Survived) 
+chisq_test <- chisq.test(table_gender_age)
+chisq_test
+
+
+```
+
+-   The very low p-value indicates that the null hypothesis (no association between class and survival) can be **rejected**.
+
+-   There is strong evidence that survival rates significantly differ across passenger classes.
+
+### Problem 2
+
+```{r}
+train %>%
+  group_by(Pclass) %>%
+  summarise(Survival_Rate = mean(Survived, na.rm = TRUE)) 
+table_class_survival <- table(train$Pclass, train$Survived)
+chisq.test(table_class_survival)
+
+```
+
+-   The very low p-value indicates that the null hypothesis (no association between class and survival) can be **rejected**.
+
+-   There is strong evidence that survival rates significantly differ across passenger classes.
+
+### Problem 3
+
+```{r}
+train <- train %>%
+  mutate(FamilySize = SibSp + Parch + 1,
+         FamilyCategory = case_when(
+           FamilySize == 1 ~ "Solo",
+           FamilySize <= 4 ~ "Small",
+           TRUE ~ "Large"
+         )) 
+train %>%
+  group_by(FamilyCategory) %>%
+  summarise(Survival_Rate = mean(Survived, na.rm = TRUE))
+# Load necessary libraries
+library(tidyverse)  
+train$Family_Size <- train$SibSp + train$Parch + 1  
+train$Has_Family <- ifelse(train$Family_Size > 1, "Yes", "No")  
+t_test_result <- t.test(Survived ~ Has_Family, data = train)
+print(t_test_result) 
+ 
+
+ 
+```
+
+The survival rate for individuals with family onboard (`Has_Family = Yes`) is significantly higher (\~50.6%) compared to those without family onboard (\~30.4%). The p-value indicates that this difference is unlikely due to random chance.
+
+But the results show that the large number of family members (more than 4 family member) does not make the survival chance more!
+
+### Problem 4
+
+```{r}
+for (pclass in 1:3) {
+  print(paste("Pclass", pclass)) 
+  pclass_data <- subset(train_clean, Pclass == pclass) 
+  contingency_table <- table(pclass_data$Sex, pclass_data$Survived)
+  chi_square_result <- chisq.test(contingency_table) 
+  print(chi_square_result)
+} 
+for (pclass in 1:3) {
+  print(paste("Pclass", pclass)) 
+  pclass_data <- subset(train_clean, Pclass == pclass) 
+  contingency_table <- table(pclass_data$Child, pclass_data$Survived)
+  chi_square_result <- chisq.test(contingency_table)
+  print(chi_square_result)
+}
+
+```
+
+-   The dataset was split by passenger class (`Pclass`).
+
+-   A contingency table was created for `Sex` and `Survived` in each class.
+
+-   A **Chi-Square test** was applied to each class to check if gender significantly influenced survival.
+
+<!-- -->
+
+-   **Results:**
+
+    -   **First-Class (p = 1.495e-15)** → Extremely significant effect.
+
+    -   **Second-Class (p \< 2.2e-16)** → Extremely significant effect.
+
+    -   **Third-Class (p = 1.296e-09)** → Still highly significant.
+
+    -   Conclusion: **Gender had a strong influence on survival rates across all classes, with women having much higher survival probabilities**​.
+
+### Problem 5
+
+```{r}
+train %>%
+  group_by(Embarked) %>%
+  summarise(Survival_Rate = mean(Survived, na.rm = TRUE)) 
+table_embarked_survival <- table(train$Embarked, train$Survived)
+chisq.test(table_embarked_survival)
+library(ggplot2)
+ggplot(train, aes(x = Embarked, fill = factor(Survived))) +
+  geom_bar(position = "fill") +
+  labs(y = "Proportion", title = "Survival Proportions by Embarkation Point") +
+  scale_fill_manual(values = c("red", "green"), labels = c("Did not survive", "Survived"))
+
+```
+
+-   **Survival Rate Calculation by Embarkation Port:**
+
+    -   The dataset was grouped by `Embarked` (`C = Cherbourg, Q = Queenstown, S = Southampton`).
+
+    -   The survival rate for each port was calculated:
+
+        -   **Cherbourg (C)**: **55.4% survived**
+
+        -   **Queenstown (Q)**: **38.9% survived**
+
+        -   **Southampton (S)**: **33.7% survived**
+
+        -   **Missing values (NA)** had **100% survival**, likely due to a small sample size​.
+
+-   **Chi-Square Test for Statistical Significance:**
+
+    -   A **Chi-Square test** was performed to check if `Embarked` was significantly associated with survival.
+
+    -   **Test result: X² = 26.489, df = 2, p-value = 1.77e-06**.
+
+    -   Since **p \< 0.05**, we **reject the null hypothesis**, confirming that survival rates significantly differ by embarkation port​.
+
+# Bonus Problems
+
+### Problem 6
+
+-   A new feature, **`Deck`**, was extracted from **`Cabin`** (taking the first letter).
+
+-   Missing values were filled with **`"Unknown"`**.
+
+-   A heatmap visualization was created to show survival distribution across decks.
+
+```{r}
+train$Deck <- substr(train$Cabin, 1, 1)
+train$Deck[is.na(train$Deck)] <- "Unknown" 
+deck_data <- train %>%
+  group_by(Deck, Survived) %>%
+  summarise(Count = n()) %>%
+  ungroup() 
+ggplot(deck_data, aes(x = Survived, y = Deck, fill = Count)) +
+  geom_tile(color = "white") +
+  geom_text(aes(label = Count), color = "black") +
+  scale_fill_gradient(low = "blue", high = "red") +
+  labs(title = "Titanic Deck Map by Survival Status",
+       x = "Survived (0 = No, 1 = Yes)",
+       y = "Deck") +
+  theme_minimal()
+
+```
+
+-   
+
+-   **Deck A** - This was part of the upper decks, mainly housing first-class passengers. The survival numbers suggest that passengers here had relatively better access to lifeboats.
+
+-   **Deck B** - Another upper deck with many first-class accommodations. The high survival numbers suggest that first-class passengers had a better chance of survival.
+
+-   **Deck C** - Also part of the upper structure of the Titanic, housing first-class passengers, crew accommodations, and some second-class cabins.
+
+-   **Deck D** - Located below the upper-class decks, this housed dining areas and some second-class accommodations. The survival rate suggests a mix of second-class and crew members.
+
+-   **Deck E** - Situated in the middle of the ship, housing second-class cabins, some third-class passengers, and crew members.
+
+-   **Deck F** - Mostly contained third-class cabins and crew areas. The lower survival numbers suggest third-class passengers faced difficulties reaching lifeboats.
+
+-   **Deck G** - The lowest passenger deck, closest to the ship’s boilers and machinery spaces. The survival numbers are low, indicating poor accessibility to lifeboats.
+
+-   **Deck T (possibly representing the top deck or Titanic’s boat deck)** - This was the open deck where lifeboats were stationed. The red color in the image might indicate high survival due to immediate access to lifeboats.
+
+```{r}
+train <- train %>%
+  mutate(Deck = substr(Cabin, 1, 1)) %>%   
+  mutate(Deck = ifelse(Deck == "", NA, Deck))  
+deck_survival <- train %>%
+  group_by(Deck) %>%
+  summarize(
+    Total = n(),
+    Survived = sum(Survived, na.rm = TRUE),
+    Survival_Rate = mean(Survived, na.rm = TRUE)
+  ) %>%
+  arrange(desc(Survival_Rate))
+print("Survival Rates by Deck:")
+print(deck_survival) 
+ggplot(deck_survival, aes(x = Deck, y = Survival_Rate, fill = Deck)) +
+  geom_bar(stat = "identity") +
+  labs(
+    title = "Survival Rates by Deck",
+    x = "Deck",
+    y = "Survival Rate"
+  ) +
+  theme_minimal() 
+ggplot(train, aes(x = Deck, fill = factor(Survived))) +
+  geom_bar(position = "stack") +
+  labs(
+    title = "Passenger Distribution by Deck and Survival Status",
+    x = "Deck",
+    y = "Count",
+    fill = "Survived"
+  ) +
+  theme_minimal() 
+deck_layout <- train %>%
+  count(Deck, Pclass, Survived) %>%
+  mutate(Survival_Status = ifelse(Survived == 1, "Survived", "Did not Survive")) 
+ggplot(deck_layout, aes(x = Pclass, y = Deck, fill = Survival_Status)) +
+  geom_tile(color = "white") +
+  labs(
+    title = "Titanic Ship Layout (Decks vs. Classes)",
+    x = "Passenger Class",
+    y = "Deck",
+    fill = "Survival Status"
+  ) +
+  theme_minimal()
+
+```
+
+# Logistic Regression
+
+```{r}
+test <- read_excel("D:/UT/Projects/Titanic.xlsx",sheet = 1)
+train <-read_excel("D:/UT/Projects/Titanic.xlsx",sheet = 2) 
+preprocess_data <- function(data) { 
+  data$Age[is.na(data$Age)] <- median(data$Age, na.rm = TRUE)
+  data$Fare[is.na(data$Fare)] <- median(data$Fare, na.rm = TRUE) 
+  drop_columns <- c("Name", "Ticket", "Cabin", "PassengerId")
+  data <- data[ , !(names(data) %in% drop_columns)]
+
+  return(data)
+} 
+train<- preprocess_data(train)
+test <- preprocess_data(test) 
+X_train <- train[ , !(names(train) %in% "Survived")]
+y_train <- train$Survived 
+X_test <- test[, names(X_train)] 
+model <- glm(Survived ~ ., data = train, family = binomial) 
+test$Survived_Predictions <- predict(model, newdata = X_test, type = "response")
+test$Survived_Predictions <- ifelse(test$Survived_Predictions > 0.5, 1, 0) 
+write_xlsx(test, "predictions_output.xlsx") 
+cat("Predictions saved to predictions_output.xlsx!")
+
+```
+
+## Logistic Regression using feature engineering
+
+Explanation of Feature Engineering in Model 1:
+
+1.   **Handling Missing Values in the Age Column :**
+
+    Fills missing values in the Age column using the mean of all available ages.
+
+2.  **two: Handling Missing Values in the Fare Column Based on Pclass:**
+
+    Replaces missing Fare values with the mean fare of the corresponding Pclass.
+
+3.   **Creating the FamilySize Feature:**
+
+    SibSp (number of siblings/spouses) and Parch (number of parents/children) are summed, and +1 is added to include the passenger themselves.
+
+4.   **Categorizing Age into Groups:**
+
+    Age played a significant role in survival on the Titanic—children were prioritized for lifeboats. Instead of using raw age values, grouping them simplifies analysis and reduces the impact of outliers.
+
+5.   **Calculating FarePerPerson:**
+
+Creates a new feature that adjusts Fare by the number of family members traveling together.
+
+6.  **Has family feature:**
+
+    Formula: `Has_Family = 1 if FamilySize > 1, else 0`
+
+    **Purpose:** To simplify analysis by categorizing passengers into **those with family vs. those traveling alone**.
+
+7.   **Deck (Cabin Deck Extraction):**
+
+-   Formula: Extract the first letter from `Cabin` (e.g., `C85` → `C`).
+
+-   **Purpose:** To analyze whether deck location influenced survival.
+
+8.  **Title(Extracted from Passenger Names):**
+
+-   Formula: Extract the **title** from the `Name` column (e.g., "Mr.", "Mrs.", "Miss.", "Dr.").
+
+-   **Purpose:** To see if **social status or honorifics** affected survival.
+
+```{r}
+test <- read_excel("D:/UT/Projects/Titanic.xlsx", sheet = 1)
+train <- read_excel("D:/UT/Projects/Titanic.xlsx", sheet = 2) 
+preprocess_data <- function(data) { 
+  data$Deck <- ifelse(is.na(data$Cabin), "Unknown", substr(data$Cabin, 1, 1)) 
+  data$Title <- ifelse(is.na(data$Name), "Unknown", str_extract(data$Name, "(?<=, )[^.]+"))
+  data$Title <- factor(data$Title) 
+  data$HighFare <- ifelse(data$Fare > median(data$Fare, na.rm = TRUE), 1, 0) 
+  data$ClassFare <- ifelse(is.na(data$Pclass), 0, data$Pclass * data$Fare) 
+  data$AgeGroup <- cut(data$Age, breaks = c(-Inf, 12, 18, 60, Inf), labels = c("Child", "Teen", "Adult", "Senior")) 
+  data$NumCompanions <- ifelse(is.na(data$SibSp), 0, data$SibSp) + ifelse(is.na(data$Parch), 0, data$Parch) 
+  data$TravelAlone <- ifelse(data$NumCompanions == 0, 1, 0) 
+  data$FarePerPerson <- ifelse(data$Fare > 0, data$Fare / (data$NumCompanions + 1), 0) 
+  data$FamilySize <- data$NumCompanions + 1 
+  data$IsMinor <- ifelse(data$Age < 18, 1, 0) 
+  data$Age[is.na(data$Age)] <- median(data$Age, na.rm = TRUE)
+  data$Fare[is.na(data$Fare)] <- median(data$Fare, na.rm = TRUE) 
+  drop_columns <- c("Name", "Ticket", "Cabin", "PassengerId")
+  data <- data[, !(names(data) %in% drop_columns)] 
+  return(data)
+} 
+train <- preprocess_data(train)
+test <- preprocess_data(test) 
+test$Title <- factor(test$Title, levels = levels(train$Title)) 
+missing_titles <- setdiff(unique(test$Title), levels(train$Title))
+if (length(missing_titles) > 0) {
+  test$Title[is.na(test$Title)] <- "Unknown"
+} 
+missing_cols <- setdiff(names(train), names(test))
+for (col in missing_cols) {
+  test[[col]] <- NA
+} 
+X_train <- train[, !(names(train) %in% "Survived")]
+y_train <- train$Survived
+X_test <- test[, names(X_train)] 
+model <- glm(Survived ~ ., data = train, family = binomial) 
+test$Survived_Predictions <- predict(model, newdata = test, type = "response")
+test$Survived_Predictions <- ifelse(test$Survived_Predictions > 0.5, 1, 0)
+write_xlsx(test, "predictions_with_feature_engineering.xlsx")
+cat("Predictions saved to predictions_with_feature_engineering.xlsx!")
+
+```
+
+```{r}
+library(readxl)
+library(dplyr)
+library(ggplot2)
+library(pROC)
+library(reshape2)
+library(car)   
+library(MASS)  
+dataTrain <- read_excel("D:/UT/Projects/Titanic.xlsx", sheet = "train") 
+datatest <- read_excel("D:/UT/Projects/Titanic.xlsx", sheet = "test")
+dataTrain$Age[is.na(dataTrain$Age)] <- mean(dataTrain$Age, na.rm = TRUE) 
+for (cls in unique(dataTrain$Pclass)) {
+  idx <- is.na(dataTrain$Fare) & dataTrain$Pclass == cls
+  dataTrain$Fare[idx] <- mean(dataTrain$Fare[dataTrain$Pclass == cls], na.rm = TRUE)
+}
+ 
+dataTrain$FamilySize <- dataTrain$SibSp + dataTrain$Parch + 1 
+dataTrain$AgeGroup <- cut(dataTrain$Age,
+                          breaks = c(-Inf, 12, 18, 60, Inf),
+                          labels = c(1, 2, 3, 4), right = FALSE) 
+dataTrain$AgeGroup <- as.numeric(as.character(dataTrain$AgeGroup)) 
+dataTrain$FarePerPerson <- dataTrain$Fare / dataTrain$FamilySize 
+dataTrain$ClassAgeInteraction <- dataTrain$Pclass * dataTrain$AgeGroup 
+normalize <- function(x) {
+  (x - mean(x, na.rm = TRUE)) / sd(x, na.rm = TRUE)
+}
+
+numericFeatures <- c("Fare", "Age", "FarePerPerson")
+dataTrain[numericFeatures] <- lapply(dataTrain[numericFeatures], normalize)
+ 
+selected_columns <- c("EmbarkedEncoded", "Pclass", "AgeGroup", "Fare", 
+                      "FamilySize", "ClassAgeInteraction", "male", "female")
+
+existing_columns <- selected_columns[selected_columns %in% colnames(dataTrain)]
+X <- dataTrain[, existing_columns, drop = FALSE]  # Keep as DataFrame
+
+
+y <- dataTrain$Survived 
+alias_info <- alias(glm(y ~ ., data = X, family = binomial))
+redundant_vars <- colnames(X)[colnames(X) %in% rownames(alias_info$Complete)]
+if (length(redundant_vars) > 0) {
+  cat("Removing redundant variables:", paste(redundant_vars, collapse = ", "), "\n")
+  X <- X[, !colnames(X) %in% redundant_vars]
+} 
+vif_values <- vif(glm(y ~ ., data = X, family = binomial))
+high_vif_features <- names(vif_values[vif_values > 10])
+
+# Remove high VIF features
+if (length(high_vif_features) > 0) {
+  cat("Removing high VIF features:", paste(high_vif_features, collapse = ", "), "\n")
+ X <- X[, !colnames(X) %in% high_vif_features] 
+}
+ 
+logit_model <- glm(y ~ ., data = X, family = binomial(link = "logit")) 
+logit_model <- stepAIC(logit_model, direction = "both", trace = FALSE)
+ 
+y_pred_prob <- predict(logit_model, newdata = X, type = "response")
+y_pred <- ifelse(y_pred_prob > 0.5, 1, 0) 
+if (any(is.na(y_pred))) {
+  cat("Warning: NA values in predictions. Check for complete separation in data.\n")
+  y_pred[is.na(y_pred)] <- 0   
+} 
+accuracy <- mean(y_pred == y, na.rm = TRUE) * 100
+cat(sprintf("Accuracy of the Logistic Regression model: %.2f%%\n", accuracy)) 
+roc_obj <- roc(y, y_pred_prob)
+ggplot(data.frame(TPR = roc_obj$sensitivities, FPR = 1 - roc_obj$specificities), aes(x = FPR, y = TPR)) +
+  geom_line(linewidth = 1.2) +
+  xlab("False Positive Rate") + ylab("True Positive Rate") +
+  ggtitle(sprintf("ROC Curve (AUC = %.2f)", auc(roc_obj))) +
+  theme_minimal() 
+dataMatrix <- cbind(X, Survived = y)
+correlationMatrix <- cor(dataMatrix, use = "pairwise.complete.obs") 
+cor_melt <- melt(correlationMatrix)
+ggplot(cor_melt, aes(Var1, Var2, fill = value)) +
+  geom_tile() +
+  scale_fill_gradient2(low = "blue", high = "red", mid = "white", midpoint = 0) +
+  labs(title = "Correlation Matrix Heat Map", x = "Features", y = "Features") +
+  theme_minimal()
+
+```
+
+```{r}
+datatest$Age[is.na(datatest$Age)] <- mean(datatest$Age, na.rm = TRUE) 
+for (cls in unique(datatest$Pclass)) {
+  idx <- is.na(datatest$Fare) & datatest$Pclass == cls
+  datatest$Fare[idx] <- mean(datatest$Fare[datatest$Pclass == cls], na.rm = TRUE)
+} 
+datatest$FamilySize <- datatest$SibSp + datatest$Parch + 1
+datatest$AgeGroup <- cut(datatest$Age,
+                         breaks = c(-Inf, 12, 18, 60, Inf),
+                         labels = c(1, 2, 3, 4), right = FALSE)
+datatest$AgeGroup <- as.numeric(as.character(datatest$AgeGroup))
+datatest$FarePerPerson <- datatest$Fare / datatest$FamilySize
+datatest$ClassAgeInteraction <- datatest$Pclass * datatest$AgeGroup 
+datatest[numericFeatures] <- lapply(datatest[numericFeatures], normalize) 
+X_test <- datatest[, colnames(X), drop = FALSE] 
+y_test_pred_prob <- predict(logit_model, newdata = X_test, type = "response")
+y_test_pred <- ifelse(y_test_pred_prob > 0.5, 1, 0) 
+datatest$Survived_Pred <- y_test_pred 
+write.csv(datatest[, c("PassengerId", "Survived_Pred")], "Titanic_Predictions.csv", row.names = FALSE) 
+cat("Predictions saved as 'Titanic_Predictions.csv'\n")
+
+```
